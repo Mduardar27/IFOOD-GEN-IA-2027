@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>iFood — Comer Fora</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans','sans-serif'] }, colors: { ifood: { red:'#EA1D2C', darkred:'#C2121F', cream:'#F7F4F1', dark:'#1A1A1A', amber:'#FFB761', green:'#16A34A' } } } } };
+  </script>
+  <style>
+    :root{--red:#EA1D2C;--ink:#1A1A1A;--canvas:#F7F4F1;--line:#E9E4DF}
+    *{box-sizing:border-box} html,body{margin:0} body{background:#E8E2DC;color:var(--ink)}
+    ::-webkit-scrollbar{width:4px;height:4px}::-webkit-scrollbar-thumb{background:#D1C9C0;border-radius:999px}.no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{scrollbar-width:none}
+    #app-shell{box-shadow:0 30px 80px rgba(48,37,29,.18)}
+    .hero-gradient{background:linear-gradient(145deg,#ec1c2c 0%,#ff3b30 58%,#ff6544 100%)}
+    .shadow-soft{box-shadow:0 12px 35px rgba(43,32,25,.09)}
+    .tap{transition:transform .18s ease,background-color .18s ease,box-shadow .18s ease}.tap:active{transform:scale(.98)}
+    .chip-active{background:#EA1D2C!important;color:white!important;border-color:#EA1D2C!important}
+    .food-hero-img{animation:foodFloat 3.8s ease-in-out infinite}.hero-copy{animation:copyIn .45s cubic-bezier(.2,.8,.2,1) both}
+    @keyframes foodFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-7px) rotate(2deg)}}
+    @keyframes copyIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    @keyframes modalIn{from{opacity:0;transform:translateY(12px) scale(.965)}to{opacity:1;transform:none}}
+    @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+    @keyframes cardIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+    #restaurant-list>*,#nearby-carousel>*{animation:cardIn .3s cubic-bezier(.2,.8,.2,1) both}
+    #nearby-carousel,#map-bottom-carousel,#profile-benefit-carousel{scroll-snap-type:x mandatory;overscroll-behavior-inline:contain}
+    #nearby-carousel>*,#map-bottom-carousel>*,#profile-benefit-carousel>*{scroll-snap-align:start}
+    .map-paper{background:#f0efec}
+    .map-road{stroke:#fff;stroke-linecap:round;fill:none}.map-road-thin{stroke:#fff;stroke-width:7;opacity:.88;fill:none}.map-river{stroke:#91D4F5;stroke-width:23;fill:none;opacity:.96}
+    button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(234,29,44,.2);outline-offset:2px}
+    .v4-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.v4-cal-day{aspect-ratio:1;border-radius:999px;font-size:11px;font-weight:700}.v4-cal-day.is-selected{background:#EA1D2C;color:#fff}.v4-cal-day.is-muted{color:#b6aea7}.v4-time-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;max-height:180px;overflow-y:auto}.v4-time-btn{border:1px solid #e8e1da;border-radius:12px;padding:8px 5px;font-size:10px;font-weight:800;background:#fff}.v4-time-btn.is-selected{background:#EA1D2C;color:#fff;border-color:#EA1D2C}
+
+    /* ===== V5: TUDO DENTRO DO CELULAR (#app-shell). Nada usa position:fixed. ===== */
+    #app-shell{position:relative;isolation:isolate;transform:translateZ(0);overflow:hidden}
+    #app-shell img,#app-shell svg{max-width:100%}
+    #app-shell input,#app-shell select,#app-shell button{max-width:100%}
+    #modal-map,#modal-reserve,#modal-vote,#modal-wallet,#modal-benefit-info,#modal-api{position:absolute!important;inset:0!important}
+    @keyframes pageIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+    @keyframes sheetIn{from{opacity:.6;transform:translateY(40px)}to{opacity:1;transform:none}}
+    #modal-vote:not(.hidden),#modal-wallet:not(.hidden){animation:pageIn .26s cubic-bezier(.2,.85,.25,1) both}
+    #modal-reserve:not(.hidden),#modal-benefit-info:not(.hidden){animation:fadeIn .18s ease both}
+    #modal-reserve:not(.hidden) #reserve-sheet{animation:sheetIn .28s cubic-bezier(.2,.85,.25,1) both}
+    #modal-benefit-info:not(.hidden)>div{animation:modalIn .25s cubic-bezier(.2,.85,.25,1) both}
+    #toast{position:absolute!important;bottom:84px;z-index:120!important;max-width:calc(100% - 24px)}
+    #home-restaurant-carousel{scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;scroll-padding-left:16px}
+    #home-restaurant-carousel>*{scroll-snap-align:start;animation:cardIn .3s cubic-bezier(.2,.8,.2,1) both}
+    .v4-calendar-popover{position:absolute;left:12px;right:12px;top:50%;transform:translateY(-50%);z-index:130;max-height:calc(100% - 24px);overflow-y:auto;background:#fff;border-radius:24px;padding:16px;box-shadow:0 24px 70px rgba(0,0,0,.28);border:1px solid #eee7e1}
+    .v4-cal-day:disabled{cursor:not-allowed}
+    .v4-time-btn:disabled{opacity:.35;cursor:not-allowed}
+    .wallet-ticket{border-radius:20px!important;border-left-width:5px!important}
+    .wallet-ticket.is-reserve{border-left-color:#16A34A!important;background:linear-gradient(135deg,#F0FDF4,#fff)!important}
+    .wallet-ticket.is-benefit{border-left-color:#EA1D2C!important;background:linear-gradient(135deg,#FFF1F2,#fff)!important}
+    .wallet-ticket.is-benefit .bg-emerald-100{background:#FFE4E6!important;color:#9F1239!important}
+    @media(min-width:768px){#app-shell{height:min(850px,calc(100dvh - 40px));min-height:640px}}
+    @media(max-width:767px){#app-shell{width:100%;max-width:none;height:100dvh;min-height:0;border-radius:0!important;border:0!important}#map-bottom-carousel>*{min-width:calc(100vw - 44px)!important}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center md:py-5">
+  <div id="app-shell" class="w-full max-w-[430px] min-h-screen md:min-h-[850px] md:h-[850px] bg-white md:rounded-[38px] md:border-[8px] md:border-ifood-dark flex flex-col overflow-hidden relative">
+
+    <!-- HOME -->
+    <main id="view-home" class="flex-1 overflow-y-auto bg-white pb-6">
+      <header class="px-4 pt-4 pb-2 flex items-center justify-between bg-white sticky top-0 z-10">
+        <div class="w-8"></div><button class="flex items-center gap-1 text-xs font-extrabold"><span>Av. Brig. Faria Lima, 2232</span><i data-lucide="chevron-down" class="w-4 h-4 text-ifood-red"></i></button><button class="relative p-1.5 text-ifood-red"><i data-lucide="bell" class="w-5 h-5"></i><span class="absolute top-0 right-0 w-4 h-4 rounded-full bg-ifood-red text-white text-[9px] font-extrabold flex items-center justify-center">3</span></button>
+      </header>
+      <div class="px-4 space-y-5 pt-1">
+        <section class="grid grid-cols-4 gap-2.5 text-center">
+          <button onclick="openExploreDrawer()" class="flex flex-col items-center gap-1.5"><div class="w-full aspect-square rounded-2xl bg-stone-100 flex items-center justify-center text-2xl">🍔</div><span class="text-[11px] font-semibold">Restaurantes</span></button>
+          <button onclick="openExploreDrawer()" class="flex flex-col items-center gap-1.5"><div class="w-full aspect-square rounded-2xl bg-stone-100 flex items-center justify-center text-2xl">🛒</div><span class="text-[11px] font-semibold">Mercados</span></button>
+          <button onclick="openExploreDrawer()" class="flex flex-col items-center gap-1.5"><div class="w-full aspect-square rounded-2xl bg-stone-100 flex items-center justify-center text-2xl">💊</div><span class="text-[11px] font-semibold">Farmácias</span></button>
+          <button onclick="enterComerFora()" class="relative flex flex-col items-center gap-1.5"><span class="absolute -top-1 left-1/2 -translate-x-1/2 bg-ifood-red text-white text-[8px] font-extrabold px-2 rounded-full">Novo</span><div class="w-full aspect-square rounded-2xl bg-red-50 border border-red-200 flex items-center justify-center"><div class="w-9 h-9 rounded-full bg-ifood-red text-white flex items-center justify-center"><i data-lucide="utensils" class="w-4 h-4"></i></div></div><span class="text-[11px] font-extrabold text-ifood-red">Comer Fora</span></button>
+        </section>
+        <section onclick="enterComerFora()" class="cursor-pointer overflow-hidden rounded-[26px] hero-gradient min-h-[150px] text-white relative shadow-soft">
+          <img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=500&q=85" class="absolute right-[-35px] bottom-[-30px] w-48 h-48 rounded-full object-cover border-[8px] border-white/20 food-hero-img" alt="Prato de comida">
+          <div class="relative p-5 w-[67%]"><span class="text-[9px] font-extrabold uppercase tracking-[.18em] text-white/75">Benefícios no salão</span><h2 class="text-xl font-extrabold leading-tight mt-1">Comer bem também pode render mais.</h2><p class="text-[11px] text-white/90 mt-2">Descubra lugares, benefícios e ocasiões em São Paulo.</p></div>
+        </section>
+        <section><div class="flex items-center justify-between mb-2.5"><h3 class="text-sm font-extrabold">Quer sair hoje?</h3><button onclick="enterComerFora()" class="text-xs font-extrabold text-ifood-red">Explorar ›</button></div><div class="grid grid-cols-2 gap-2.5"><button onclick="enterComerFora()" class="text-left rounded-2xl overflow-hidden bg-stone-50"><img src="https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=400&q=80" class="w-full h-24 object-cover" alt="Massa"><div class="p-2.5"><span class="text-[9px] font-extrabold text-emerald-700">2 por 1</span><p class="text-xs font-extrabold mt-1">Jantar a dois</p></div></button><button onclick="enterComerFora()" class="text-left rounded-2xl overflow-hidden bg-stone-50"><img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=400&q=80" class="w-full h-24 object-cover" alt="Petiscos"><div class="p-2.5"><span class="text-[9px] font-extrabold text-emerald-700">Bebida grátis</span><p class="text-xs font-extrabold mt-1">Happy hour</p></div></button></div></section>
+        <section class="pb-4">
+          <div class="flex items-center justify-between mb-2.5"><div><h3 class="text-sm font-extrabold">Restaurantes em destaque</h3><p class="text-[10px] text-stone-500">Deslize para conhecer</p></div><button onclick="enterComerFora()" class="text-xs font-extrabold text-ifood-red">Ver todos ›</button></div>
+          <div id="home-restaurant-carousel" class="flex gap-3 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1 scroll-smooth"></div>
+        </section>
+      </div>
+    </main>
+
+    <!-- DRAWER -->
+    <div id="drawer-explore" class="hidden absolute inset-0 bg-black/50 z-50 flex"><div class="w-[86%] max-w-[365px] h-full bg-[#F7F4F1] rounded-r-3xl p-4 overflow-y-auto space-y-5 shadow-2xl"><div class="flex items-center justify-between"><h2 class="text-lg font-extrabold">Aproveite o iFood!</h2><button onclick="closeExploreDrawer()" class="w-8 h-8 rounded-full bg-white flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button></div><button onclick="closeExploreDrawer();enterComerFora();" class="w-full bg-white ring-2 ring-ifood-red p-4 rounded-2xl text-left"><span class="text-xs font-extrabold text-ifood-red">Comer Fora</span><p class="text-[11px] text-stone-500 mt-1">Descubra restaurantes, benefícios e ocasiões.</p></button></div><div onclick="closeExploreDrawer()" class="flex-1"></div></div>
+
+    <!-- CLIENTE -->
+    <main id="view-client" class="hidden flex-1 overflow-y-auto bg-white pb-5">
+      <section class="hero-gradient text-white relative overflow-hidden min-h-[205px]">
+        <div class="px-4 pt-4 flex items-center justify-between relative z-20"><button onclick="switchView('home')" class="w-9 h-9 rounded-full bg-white text-ifood-dark flex items-center justify-center shadow"><i data-lucide="chevron-left" class="w-5 h-5"></i></button><div class="flex gap-2"><button onclick="openMapModal()" class="w-9 h-9 rounded-full bg-white text-ifood-dark flex items-center justify-center shadow"><i data-lucide="map" class="w-4 h-4"></i></button><button onclick="openVoteModal()" class="relative w-9 h-9 rounded-full bg-white text-ifood-dark flex items-center justify-center shadow"><i data-lucide="users" class="w-4 h-4"></i><span id="vote-badge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-ifood-dark text-white text-[9px] font-bold flex items-center justify-center">0</span></button></div></div>
+        <div class="absolute inset-x-0 bottom-0 px-5 pb-6 flex items-end justify-between gap-2"><div id="benefit-hero-copy" class="hero-copy w-[58%]"><span class="text-[9px] font-extrabold uppercase tracking-[.16em] text-white/70">Benefício em destaque</span><h1 id="benefit-hero-title" class="text-2xl font-extrabold leading-none mt-1">2 por 1</h1><p id="benefit-hero-sub" class="text-sm font-semibold text-white/95 mt-1">pra sair com alguém</p><div class="flex gap-1.5 mt-3"><span class="hero-dot w-5 h-1 rounded-full bg-white"></span><span class="hero-dot w-1 h-1 rounded-full bg-white/40"></span><span class="hero-dot w-1 h-1 rounded-full bg-white/40"></span><span class="hero-dot w-1 h-1 rounded-full bg-white/40"></span></div></div><div class="relative w-[42%] h-28"><img id="benefit-hero-image" src="https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=500&q=85" class="absolute right-[-10px] bottom-[-18px] w-32 h-32 rounded-full object-cover border-[7px] border-white/20 shadow-xl food-hero-img" alt="Prato de comida"></div></div>
+        <select id="day-select" onchange="reapplyCurrentFilters()" class="hidden"><option value="sex" selected>Sexta</option></select>
+      </section>
+
+      <button onclick="openMyWalletModal()" class="w-full -mt-3 relative z-10 bg-[#FADADD] rounded-t-[24px] py-3 text-[11px] font-extrabold flex items-center justify-center gap-1">Acompanhe suas reservas e benefícios <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+
+      <div class="bg-white -mt-1 rounded-t-[28px] pt-5 px-4 space-y-5 relative z-20">
+        <section class="space-y-2.5">
+          <div class="relative flex items-center"><i data-lucide="search" class="w-4 h-4 text-ifood-red absolute left-3.5"></i><input id="search-input" type="text" onkeydown="if(event.key==='Enter')handleSearch()" placeholder='Ex: "Aniversário para 5, aconchegante, até R$80"' class="w-full text-xs bg-stone-100 focus:bg-white rounded-full py-3.5 pl-10 pr-16 focus:outline-none focus:ring-2 focus:ring-red-100"><button onclick="handleSearch()" id="btn-search" class="absolute right-1.5 px-4 py-2 rounded-full bg-ifood-red text-white text-[11px] font-extrabold min-w-[46px]">Ir</button></div>
+          <div id="global-filter-chips" class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button onclick="v2ToggleFilter(this,'budget','80')" class="v2-filter shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white border border-stone-200">Até R$ 80</button>
+            <button onclick="v2ToggleFilter(this,'occasion','Aniversário')" class="v2-filter shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white border border-stone-200">🎂 Aniversário</button>
+            <button onclick="v2ToggleFilter(this,'vibe','Ao ar livre')" class="v2-filter shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white border border-stone-200">🌿 Ao ar livre</button>
+            <button onclick="v2ToggleFilter(this,'dietary','Vegetariano')" class="v2-filter shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white border border-stone-200">🥬 Vegetariano</button>
+            <button onclick="v2ToggleFilter(this,'neighborhood','Vila Madalena')" class="v2-filter shrink-0 text-[11px] font-bold px-3 py-1.5 rounded-full bg-white border border-stone-200">📍 Vila Madalena</button>
+          </div>
+        </section>
+
+        <div id="ai-thinking-box" class="hidden bg-red-50 border border-red-100 rounded-2xl p-3.5"><div class="flex items-center gap-3"><div class="w-9 h-9 rounded-full bg-ifood-red text-white flex items-center justify-center"><i data-lucide="sparkles" class="w-4 h-4 animate-pulse"></i></div><div><span class="text-[10px] font-extrabold uppercase text-ifood-red">Concierge pensando</span><p id="ai-thinking-step" class="text-xs text-stone-600 mt-0.5">Interpretando sua ocasião...</p></div></div></div>
+        <div id="ai-interpretation-box" class="hidden bg-red-50/70 border border-red-100 rounded-2xl p-3.5"><div class="flex justify-between"><span class="text-[10px] font-extrabold text-ifood-red uppercase">✨ Entendi sua ocasião</span><button onclick="resetSearch()" class="text-[10px] font-bold text-stone-500 underline">Limpar</button></div><p id="ai-interpretation-text" class="text-xs text-stone-700 mt-1 leading-relaxed"></p></div>
+
+        <section id="promo-highlights-section"><div class="flex items-center justify-between mb-2.5"><div><h2 class="text-sm font-extrabold">Benefícios para aproveitar</h2><p class="text-[10px] text-stone-500">Toque para entender como funciona</p></div></div><div class="grid grid-cols-4 gap-2">
+          <button onclick="openBenefitInfo('2por1')" class="rounded-2xl overflow-hidden bg-ifood-red text-white text-left h-28"><span class="block text-[10px] font-extrabold p-2">2 por 1</span><img src="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=300&q=80" class="w-full h-[72px] object-cover" alt="Hambúrguer"></button>
+          <button onclick="openBenefitInfo('selos')" class="rounded-2xl overflow-hidden bg-[#D91B38] text-white text-left h-28"><span class="block text-[10px] font-extrabold p-2">Junte selos</span><img src="https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=300&q=80" class="w-full h-[72px] object-cover" alt="Brunch"></button>
+          <button onclick="openBenefitInfo('bebida')" class="rounded-2xl overflow-hidden bg-[#E0243C] text-white text-left h-28"><span class="block text-[10px] font-extrabold p-2">Bebida grátis</span><img src="https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=300&q=80" class="w-full h-[72px] object-cover" alt="Bebida"></button>
+          <button onclick="openBenefitInfo('entrada')" class="rounded-2xl overflow-hidden bg-[#C81932] text-white text-left h-28"><span class="block text-[10px] font-extrabold p-2">Entrada grátis</span><img src="https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=300&q=80" class="w-full h-[72px] object-cover" alt="Entrada"></button>
+        </div></section>
+
+        <section id="nearby-section" class="space-y-2.5"><div class="flex items-center justify-between"><div><h2 class="text-sm font-extrabold">Perto de você</h2><p class="text-[10px] text-stone-500">Deslize para explorar</p></div><button onclick="openMapModal()" class="text-xs font-extrabold text-ifood-red flex items-center gap-1">Abrir mapa <i data-lucide="map-pin" class="w-3.5 h-3.5"></i></button></div><div id="nearby-carousel" class="flex gap-3 overflow-x-auto no-scrollbar pb-1 scroll-smooth"></div></section>
+
+        <section class="space-y-3 pb-3"><div class="flex items-center justify-between"><div><h2 id="results-title" class="text-sm font-extrabold">Recomendados para sua ocasião</h2><p id="results-subtitle" class="text-[10px] text-stone-500">Escolha, vote com a galera ou reserve</p></div><button onclick="startGroupVoteFromTop3()" class="text-[10px] font-extrabold bg-ifood-dark text-white px-3 py-2 rounded-full flex items-center gap-1"><i data-lucide="users" class="w-3 h-3 text-ifood-amber"></i>Votar Top 3</button></div><div id="restaurant-list" class="space-y-3.5"></div></section>
+      </div>
+    </main>
+
+    <!-- PARCEIRO -->
+    <main id="view-partner" class="hidden flex-1 overflow-y-auto bg-[#F7F4F1] px-4 py-4 space-y-4">
+      <div class="flex items-center justify-between"><button onclick="switchView('client')" class="text-[11px] font-extrabold bg-white px-3 py-2 rounded-full border border-stone-200 flex items-center gap-1"><i data-lucide="arrow-left" class="w-3.5 h-3.5 text-ifood-red"></i>Comer Fora</button><span id="kpi-fallback-status" class="text-[9px] font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-full">Gemini via n8n</span></div>
+      <section class="bg-gradient-to-br from-[#171717] via-[#242020] to-[#41171c] text-white rounded-[26px] p-4 shadow-soft space-y-3"><span class="text-[9px] uppercase tracking-[.16em] text-ifood-amber font-extrabold">Portal do parceiro</span><h1 class="text-xl font-extrabold">Inteligência do salão</h1><p class="text-[11px] text-stone-300">Entenda como intenção, benefícios e reservas se transformam em demanda.</p><select id="partner-rest-select" onchange="changePartnerRestaurant()" class="w-full text-xs font-extrabold bg-white/10 border border-white/15 rounded-xl px-3 py-2.5 text-white"><option value="osteria-nonna" class="text-ifood-dark">Osteria Nonna Rosa — Pinheiros</option><option value="quintal-espeto" class="text-ifood-dark">Quintal do Espeto & Chopp — Vila Madalena</option><option value="izakaya-kuroki" class="text-ifood-dark">Izakaya Kuroki — Pinheiros</option></select><p id="partner-rest-subtitle" class="text-[10px] text-stone-300"></p></section>
+      <section><div class="mb-2"><h2 class="text-xs font-extrabold">Visão geral</h2><p class="text-[9px] text-stone-500">Indicadores demonstrativos do salão e da jornada digital</p></div><article class="bg-white rounded-[22px] p-4 border border-stone-200 shadow-sm"><span class="text-[10px] text-stone-500 font-bold">Ocupação estimada</span><div class="flex justify-between items-end"><div><span id="kpi-occupancy" class="text-3xl font-extrabold">78%</span><span id="kpi-occupancy-sub" class="block text-[10px] text-emerald-700 font-bold mt-1">31 / 40 lugares hoje</span></div><div class="w-12 h-12 rounded-2xl bg-ifood-red text-white flex items-center justify-center"><i data-lucide="armchair" class="w-5 h-5"></i></div></div></article><div class="grid grid-cols-2 gap-2.5 mt-2.5"><article class="bg-white rounded-2xl p-3 border border-stone-200"><span class="text-[9px] text-stone-500">Receita estimada</span><span id="kpi-revenue" class="block text-lg font-extrabold">R$ 6.450</span><span id="kpi-revenue-sub" class="text-[8px] text-stone-400">Demonstrativo</span></article><article class="bg-white rounded-2xl p-3 border border-stone-200"><span class="text-[9px] text-stone-500">Benefícios ativados</span><span id="kpi-coupons" class="block text-lg font-extrabold text-ifood-red">29</span></article><article class="bg-white rounded-2xl p-3 border border-stone-200"><span class="text-[9px] text-stone-500">Taxa de retorno</span><span id="kpi-retention" class="block text-lg font-extrabold">34.8%</span></article><article class="bg-ifood-dark text-white rounded-2xl p-3"><span class="text-[9px] text-stone-400">Concierge IA</span><span id="kpi-searches" class="block text-base font-extrabold">42 buscas</span><span id="kpi-conversion" class="block text-[9px] text-red-300 font-bold">28.5% Busca → Ação</span><span id="kpi-latency" class="block text-[8px] text-stone-500">640ms</span></article></div></section>
+      <section class="bg-white rounded-[22px] p-4 border border-stone-200"><div class="flex justify-between items-start mb-3"><div><h2 class="text-xs font-extrabold">O que traz as pessoas até você?</h2><p class="text-[9px] text-stone-500">Intenções identificadas pelo Concierge</p></div><i data-lucide="flame" class="w-4 h-4 text-ifood-red"></i></div><div id="demand-bars" class="space-y-2.5"></div><button id="demand-see-more" onclick="toggleDemandOccasions()" class="hidden w-full mt-3 py-2 text-[10px] font-extrabold text-ifood-red">Ver mais</button></section>
+      <section class="bg-[#1f1f1f] text-white rounded-[22px] p-4 flex gap-3"><div class="w-9 h-9 rounded-xl bg-ifood-amber text-ifood-dark flex items-center justify-center"><i data-lucide="lightbulb" class="w-4 h-4"></i></div><div><span class="text-[9px] text-ifood-amber font-extrabold uppercase">Insight</span><p class="text-[10px] text-stone-200 mt-1">Use as intenções para ajustar benefícios, capacidade e comunicação do salão.</p></div></section>
+      <section class="bg-white rounded-[22px] p-4 border border-stone-200"><h2 class="text-xs font-extrabold mb-3">Quando a demanda acontece?</h2><div id="hourly-bars" class="space-y-3"></div></section>
+      <section class="bg-amber-50 rounded-[22px] p-3.5 border border-amber-200 flex justify-between"><div><span class="text-[9px] text-stone-500">Ticket médio</span><span id="kpi-avg-ticket" class="block text-base font-extrabold">R$ 118</span></div><span class="text-[10px] font-extrabold text-emerald-700">+14% com benefícios</span></section>
+      <section class="bg-white rounded-[22px] p-4 border border-stone-200"><h2 class="text-xs font-extrabold mb-3">Atividade recente</h2><div id="partner-activity-list" class="space-y-2.5"></div></section>
+      <button onclick="clearDemoData()" class="w-full text-[10px] text-stone-400 font-bold py-2">Limpar dados de demonstração</button>
+    </main>
+
+    <!-- NAV -->
+    <nav class="bg-white border-t border-stone-200 px-2 pt-2 pb-[calc(.7rem+env(safe-area-inset-bottom))] grid grid-cols-5 shrink-0 z-30">
+      <button onclick="switchView('home')" id="nav-home" class="flex flex-col items-center gap-0.5"><i data-lucide="home" class="w-5 h-5"></i><span class="text-[9px] font-bold">Início</span></button><button onclick="enterComerFora();setTimeout(()=>document.getElementById('search-input').focus(),100)" id="nav-search" class="flex flex-col items-center gap-0.5 text-stone-500"><i data-lucide="search" class="w-5 h-5"></i><span class="text-[9px]">Busca</span></button><button onclick="enterComerFora();filterByPromoCategory('2por1')" id="nav-hits" class="flex flex-col items-center gap-0.5 text-stone-500"><i data-lucide="badge-percent" class="w-5 h-5"></i><span class="text-[9px]">Hits</span></button><button onclick="openMyWalletModal()" id="nav-orders" class="relative flex flex-col items-center gap-0.5 text-stone-500"><i data-lucide="ticket-check" class="w-5 h-5"></i><span class="text-[9px]">Carteira</span><span id="wallet-badge-nav" class="hidden absolute -top-1 right-4 w-4 h-4 rounded-full bg-ifood-red text-white text-[8px] flex items-center justify-center">0</span></button><button onclick="switchView('partner')" id="nav-profile" class="flex flex-col items-center gap-0.5 text-stone-500"><i data-lucide="store" class="w-5 h-5"></i><span class="text-[9px]">Parceiro</span></button>
+    </nav>
+
+    <!-- DETALHES -->
+    <div id="modal-details" class="hidden absolute inset-0 bg-white z-50 flex flex-col overflow-hidden"><div class="px-4 py-3 border-b border-stone-200 flex items-center justify-between"><div class="flex items-center gap-2"><button onclick="closeModal('modal-details')" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="chevron-left" class="w-5 h-5"></i></button><h3 id="detail-header-title" class="text-sm font-extrabold truncate"></h3></div><button id="detail-share-btn" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="share" class="w-4 h-4"></i></button></div><div class="px-4 border-b border-stone-200 flex gap-5 text-xs font-bold"><button onclick="switchDetailTab('beneficios')" id="dtab-beneficios" class="py-2.5 border-b-2 border-ifood-dark">Benefícios</button><button onclick="switchDetailTab('sobre')" id="dtab-sobre" class="py-2.5 border-b-2 border-transparent text-stone-400">Sobre</button><button onclick="switchDetailTab('avaliacoes')" id="dtab-avaliacoes" class="py-2.5 border-b-2 border-transparent text-stone-400">Avaliações</button></div><div id="detail-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div><div class="p-3.5 border-t border-stone-200 grid grid-cols-2 gap-2"><button id="detail-btn-reserve" class="py-3 rounded-xl bg-stone-100 text-xs font-extrabold">Reservar mesa</button><button id="detail-btn-save" class="py-3 rounded-xl bg-ifood-red text-white text-xs font-extrabold">Ativar benefício</button></div></div>
+
+    <!-- MAPA -->
+    <div id="modal-map" class="hidden absolute inset-0 bg-[#efeeeb] z-[55] flex flex-col overflow-hidden">
+      <div class="absolute top-0 inset-x-0 z-30 p-3.5 space-y-2 pointer-events-none"><div class="flex gap-2 pointer-events-auto"><button onclick="closeModal('modal-map')" class="w-10 h-10 rounded-full bg-white shadow-lg flex items-center justify-center shrink-0"><i data-lucide="chevron-left" class="w-5 h-5"></i></button><div class="relative flex-1"><i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500"></i><input id="map-global-search" oninput="v2ApplyMapFilters()" placeholder="Buscar em São Paulo" class="w-full bg-white shadow-lg rounded-full py-3 pl-9 pr-4 text-xs font-semibold focus:outline-none"></div></div><div class="flex gap-2 overflow-x-auto no-scrollbar pointer-events-auto"><button onclick="v2ToggleMapChip(this,'budget','80')" class="map-filter shrink-0 px-3 py-2 rounded-full bg-white shadow text-[10px] font-extrabold">Até R$80</button><button onclick="v2ToggleMapChip(this,'occasion','Aniversário')" class="map-filter shrink-0 px-3 py-2 rounded-full bg-white shadow text-[10px] font-extrabold">Aniversário</button><button onclick="v2ToggleMapChip(this,'vibe','Ao ar livre')" class="map-filter shrink-0 px-3 py-2 rounded-full bg-white shadow text-[10px] font-extrabold">Ao ar livre</button><button onclick="v2ToggleMapChip(this,'dietary','Vegetariano')" class="map-filter shrink-0 px-3 py-2 rounded-full bg-white shadow text-[10px] font-extrabold">Vegetariano</button><button onclick="v2ToggleMapChip(this,'neighborhood','Vila Madalena')" class="map-filter shrink-0 px-3 py-2 rounded-full bg-white shadow text-[10px] font-extrabold">Vila Madalena</button></div></div>
+      <div class="flex-1 relative overflow-hidden map-paper"><svg class="absolute inset-0 w-full h-full" viewBox="0 0 430 760" preserveAspectRatio="none" aria-hidden="true"><path class="map-river" d="M310 -30 C290 120 315 210 280 335 C250 450 275 610 245 800"/><path class="map-road" stroke-width="18" d="M-30 120 C90 80 190 155 470 80"/><path class="map-road" stroke-width="15" d="M30 -20 C80 180 105 420 145 800"/><path class="map-road" stroke-width="14" d="M410 -20 C360 180 355 440 315 800"/><path class="map-road" stroke-width="18" d="M-30 350 C110 290 235 330 470 300"/><path class="map-road" stroke-width="17" d="M-30 590 C145 540 300 625 470 560"/><path class="map-road-thin" d="M-20 210 L440 180 M-20 455 L450 420 M70 0 L220 760 M210 0 L80 760 M390 0 L205 760"/></svg><div class="absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-black/5"></div><div id="map-pins-layer" class="absolute inset-0 z-10"></div><div class="absolute left-[49%] top-[48%] z-20"><span class="absolute -inset-3 bg-blue-500/15 rounded-full animate-ping"></span><span class="relative block w-4 h-4 rounded-full bg-blue-600 border-[3px] border-white shadow"></span></div><button class="absolute right-4 bottom-4 z-20 w-11 h-11 rounded-full bg-white shadow-lg flex items-center justify-center"><i data-lucide="locate-fixed" class="w-5 h-5 text-stone-700"></i></button></div>
+      <div class="bg-gradient-to-t from-white via-white to-white/70 pt-2 pb-3 z-30"><div class="px-3 flex justify-between mb-2"><span class="text-[9px] uppercase tracking-wider font-extrabold text-ifood-red">Deslize para explorar</span><i data-lucide="move-horizontal" class="w-4 h-4 text-stone-400"></i></div><div id="map-bottom-carousel" class="px-3 flex gap-3 overflow-x-auto no-scrollbar scroll-smooth"></div></div>
+    </div>
+
+    <!-- RESERVA (bottom sheet dentro do celular) -->
+    <div id="modal-reserve" class="hidden absolute inset-0 bg-black/55 z-[65] flex items-end overflow-hidden">
+      <div id="reserve-sheet" class="relative bg-white w-full rounded-t-[28px] max-h-[94%] overflow-y-auto overscroll-contain p-5 pb-7 shadow-2xl">
+        <div class="w-10 h-1 rounded-full bg-stone-200 mx-auto mb-3"></div>
+        <div class="flex justify-between items-start">
+          <div><span class="text-[9px] uppercase font-extrabold text-ifood-red">Sua reserva</span><h3 id="reserve-rest-name" class="text-lg font-extrabold"></h3><p id="reserve-benefit-banner" class="text-[11px] text-emerald-700 font-bold mt-1"></p></div>
+          <button onclick="closeModal('modal-reserve')" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center" aria-label="Fechar"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="reserve-form" onsubmit="submitReservation(event)" class="space-y-3 mt-4">
+          <input type="hidden" id="reserve-rest-id">
+          <div><label class="text-[10px] font-bold text-stone-500">Seu nome</label><input id="reserve-user-name" required class="w-full mt-1 text-xs bg-stone-50 rounded-xl px-3 py-3 focus:outline-none" placeholder="Ex: Maria"></div>
+          <div class="space-y-1"><label class="text-[10px] font-bold text-stone-500">Data e horário</label><button type="button" onclick="v4OpenReservationPicker()" class="w-full bg-stone-50 rounded-xl px-3 py-3 text-left flex items-center justify-between gap-2"><span id="reserve-datetime-display" class="text-xs font-bold">Selecione data e horário</span><i data-lucide="calendar-days" class="w-4 h-4 text-ifood-red"></i></button><input type="hidden" id="reserve-datetime" value=""></div>
+          <div>
+            <label for="reserve-guests" class="text-[10px] font-bold text-stone-500">Número de pessoas</label>
+            <div class="mt-1 flex items-center gap-3 bg-stone-50 rounded-xl pl-3 pr-2 py-2">
+              <i data-lucide="users" class="w-4 h-4 text-ifood-red shrink-0"></i>
+              <div class="flex-1 min-w-0 flex items-baseline gap-1.5">
+                <input id="reserve-guests" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="2" readonly
+                  onclick="v6GuestsClick()" onblur="v6CommitGuests()" onkeydown="v6GuestsKey(event)" oninput="v6FilterGuests()"
+                  aria-label="Número de pessoas, de 1 a 100"
+                  class="w-14 text-center text-lg font-extrabold bg-transparent rounded-lg border border-transparent cursor-pointer select-none focus:outline-none focus:bg-white focus:border-ifood-red" style="touch-action:manipulation">
+                <span id="reserve-guests-label" class="text-xs font-bold text-stone-500">pessoas</span>
+              </div>
+              <div class="flex flex-col gap-1 shrink-0">
+                <button type="button" id="guests-up" aria-label="Aumentar número de pessoas" onpointerdown="v6HoldStart(1)" onpointerup="v6HoldStop()" onpointerleave="v6HoldStop()" onpointercancel="v6HoldStop()" onclick="if(event.detail===0)v6StepGuests(1)" class="w-10 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center active:bg-red-50 disabled:opacity-35" style="touch-action:manipulation"><i data-lucide="chevron-up" class="w-4 h-4 text-ifood-red pointer-events-none"></i></button>
+                <button type="button" id="guests-down" aria-label="Diminuir número de pessoas" onpointerdown="v6HoldStart(-1)" onpointerup="v6HoldStop()" onpointerleave="v6HoldStop()" onpointercancel="v6HoldStop()" onclick="if(event.detail===0)v6StepGuests(-1)" class="w-10 h-8 rounded-lg bg-white border border-stone-200 flex items-center justify-center active:bg-red-50 disabled:opacity-35" style="touch-action:manipulation"><i data-lucide="chevron-down" class="w-4 h-4 text-ifood-red pointer-events-none"></i></button>
+              </div>
+            </div>
+            <p class="text-[9px] text-stone-400 mt-1">Use as setas ou dê dois toques no número para digitar (de 1 a 100).</p>
+          </div>
+          <button type="submit" class="w-full bg-ifood-red text-white font-extrabold text-xs py-3.5 rounded-xl">Confirmar reserva</button>
+        </form>
+        <div id="reserve-confirmed-box" class="hidden mt-4 bg-emerald-50 border border-emerald-200 rounded-[22px] p-4">
+          <div class="flex gap-3"><div class="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0"><i data-lucide="check" class="w-5 h-5"></i></div><div><h4 class="text-sm font-extrabold text-emerald-900">Reserva confirmada</h4><p id="reserve-confirmed-code" class="text-[10px] font-mono font-bold text-emerald-700"></p></div></div>
+          <p id="reserve-confirmed-details" class="text-xs text-stone-700 mt-3"></p>
+          <div class="grid grid-cols-2 gap-2 mt-3"><button onclick="closeModal('modal-reserve');openMyWalletModal()" class="py-2.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-extrabold">Ver ticket</button><button onclick="closeModal('modal-reserve')" class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Concluir</button></div>
+        </div>
+      </div>
+      <div id="reservation-picker" class="hidden v4-calendar-popover"><div class="flex items-center justify-between"><button type="button" onclick="v4MoveMonth(-1)" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="chevron-left" class="w-4 h-4"></i></button><div class="text-center"><span class="text-[9px] uppercase tracking-wider text-stone-400 font-extrabold">Escolha a data</span><h4 id="v4-cal-title" class="text-sm font-extrabold"></h4></div><button type="button" onclick="v4MoveMonth(1)" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="chevron-right" class="w-4 h-4"></i></button></div><div class="v4-cal-grid mt-3 text-center text-[9px] font-extrabold text-stone-400"><span>DOM</span><span>SEG</span><span>TER</span><span>QUA</span><span>QUI</span><span>SEX</span><span>SÁB</span></div><div id="v4-cal-days" class="v4-cal-grid mt-1"></div><div class="border-t border-stone-100 mt-3 pt-3"><div class="flex items-center justify-between mb-2"><span class="text-[10px] font-extrabold">Horários disponíveis</span><span class="text-[9px] text-stone-400">intervalos de 30 min</span></div><div id="v4-time-grid" class="v4-time-grid"></div></div><div class="grid grid-cols-2 gap-2 mt-3"><button type="button" onclick="v4CloseReservationPicker()" class="py-2.5 rounded-xl bg-stone-100 text-xs font-extrabold">Cancelar</button><button type="button" onclick="v4ConfirmReservationPicker()" class="py-2.5 rounded-xl bg-ifood-red text-white text-xs font-extrabold">Confirmar</button></div></div>
+    </div>
+
+    <!-- VOTAÇÃO (tela dentro do app, ocupa somente o celular) -->
+    <div id="modal-vote" class="hidden absolute inset-0 bg-[#FAF8F6] z-[60] flex flex-col overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="vote-page-title">
+      <header class="shrink-0 bg-gradient-to-br from-[#1b1b1b] to-[#45161c] text-white px-4 pt-4 pb-4">
+        <div class="flex items-center gap-3">
+          <button onclick="closeModal('modal-vote')" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" aria-label="Voltar"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+          <div class="min-w-0"><span class="text-[9px] uppercase tracking-[.16em] text-ifood-amber font-extrabold">Decisão em grupo</span><h3 id="vote-page-title" class="text-lg font-extrabold leading-tight">Onde vamos comer?</h3></div>
+        </div>
+        <p class="text-[10px] text-stone-300 mt-2">Compartilhe com a galera e decidam juntos.</p>
+        <button onclick="copyShareVoteLink()" class="w-full mt-3 bg-white text-ifood-dark py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2"><i data-lucide="send" class="w-3.5 h-3.5 text-ifood-red"></i><span id="copy-link-label">Copiar link da votação</span></button>
+      </header>
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <input id="voter-name" placeholder="Seu nome" class="min-w-0 text-xs bg-white border border-stone-200 rounded-xl px-3 py-2.5 focus:outline-none focus:border-ifood-red">
+          <select id="voter-restriction" class="min-w-0 text-xs bg-white border border-stone-200 rounded-xl px-2 py-2.5 focus:outline-none focus:border-ifood-red"><option value="Sem restrições">Sem restrições</option><option value="Vegetariano/Vegano">Vegetariano / Vegano</option><option value="Sem Glúten/Lactose">Sem Glúten / Lactose</option><option value="Não bebe álcool">Não bebe álcool</option></select>
+        </div>
+        <div id="vote-options-list" class="space-y-3 pb-4"></div>
+      </div>
+    </div>
+
+    <!-- CARTEIRA / PERFIL (tela dentro do app, ocupa somente o celular) -->
+    <div id="modal-wallet" class="hidden absolute inset-0 bg-white z-[60] flex flex-col overflow-hidden">
+      <div class="shrink-0 px-4 pt-4 pb-2 flex items-center justify-between">
+        <button onclick="closeModal('modal-wallet')" class="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center" aria-label="Voltar"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+        <div class="flex gap-2"><span class="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="message-square" class="w-4 h-4"></i></span><span class="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center"><i data-lucide="settings" class="w-4 h-4"></i></span></div>
+      </div>
+      <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-8 space-y-7">
+        <section class="text-center pt-2"><h3 class="text-2xl font-extrabold">Olá, Visitante</h3><button onclick="closeModal('modal-wallet');enterComerFora()" class="text-sm font-bold text-ifood-red mt-2">Explorar restaurantes ›</button>
+          <div class="grid grid-cols-3 gap-3 mt-6"><div><strong class="text-xl">0</strong><span class="block text-[10px] text-stone-400">Visitas</span></div><div><strong id="profile-reservation-count" class="text-xl">0</strong><span class="block text-[10px] text-stone-400">Reservas</span></div><div><strong class="text-xl">0</strong><span class="block text-[10px] text-stone-400">Avaliações</span></div></div>
+        </section>
+        <section><h4 class="text-base font-extrabold mb-2">Saia pra comer com benefícios</h4>
+          <div id="profile-benefit-carousel" class="flex gap-3 overflow-x-auto no-scrollbar -mx-5 px-5">
+            <button onclick="openBenefitInfo('2por1')" class="shrink-0 w-32 bg-stone-50 rounded-2xl p-3 text-left"><img src="https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=250&q=80" class="w-full h-20 object-cover rounded-xl" alt="Massa"><span class="inline-block -mt-3 relative text-[9px] font-extrabold bg-emerald-600 text-white px-2 py-1 rounded-full">Leve 2, pague 1</span><p class="text-[10px] font-extrabold mt-2">Osteria Nonna</p></button>
+            <button onclick="openBenefitInfo('bebida')" class="shrink-0 w-32 bg-stone-50 rounded-2xl p-3 text-left"><img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=250&q=80" class="w-full h-20 object-cover rounded-xl" alt="Petiscos"><span class="inline-block -mt-3 relative text-[9px] font-extrabold bg-emerald-600 text-white px-2 py-1 rounded-full">Bebida grátis</span><p class="text-[10px] font-extrabold mt-2">Quintal do Espeto</p></button>
+            <button onclick="openBenefitInfo('entrada')" class="shrink-0 w-32 bg-stone-50 rounded-2xl p-3 text-left"><img src="https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=250&q=80" class="w-full h-20 object-cover rounded-xl" alt="Japonesa"><span class="inline-block -mt-3 relative text-[9px] font-extrabold bg-emerald-600 text-white px-2 py-1 rounded-full">Entrada grátis</span><p class="text-[10px] font-extrabold mt-2">Izakaya Kuroki</p></button>
+            <button onclick="openBenefitInfo('selos')" class="shrink-0 w-32 bg-stone-50 rounded-2xl p-3 text-left"><img src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=250&q=80" class="w-full h-20 object-cover rounded-xl" alt="Salada"><span class="inline-block -mt-3 relative text-[9px] font-extrabold bg-emerald-600 text-white px-2 py-1 rounded-full">Junte selos</span><p class="text-[10px] font-extrabold mt-2">Verde Oliva</p></button>
+          </div>
+        </section>
+        <section><h4 class="text-base font-extrabold mb-3">Suas reservas e benefícios</h4><div id="wallet-items-list" class="space-y-2.5"></div></section>
+      </div>
+    </div>
+
+    <!-- BENEFÍCIO INFO (cartão dentro do celular) -->
+    <div id="modal-benefit-info" class="hidden absolute inset-0 bg-black/55 z-[70] flex items-center justify-center p-4">
+      <div class="bg-white rounded-[26px] p-5 shadow-2xl w-full max-w-[380px] max-h-full overflow-y-auto">
+        <div class="flex justify-between"><div><span class="text-[9px] uppercase text-ifood-red font-extrabold">Benefício Comer Fora</span><h3 id="benefit-info-title" class="text-lg font-extrabold mt-0.5">2 por 1</h3></div><button onclick="closeModal('modal-benefit-info')" class="w-8 h-8 rounded-full bg-stone-100 flex items-center justify-center shrink-0" aria-label="Fechar"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+        <p id="benefit-info-desc" class="text-xs text-stone-600 leading-relaxed mt-3"></p>
+        <div class="bg-stone-50 rounded-2xl p-3 mt-3"><span class="text-[10px] font-extrabold">Como funciona</span><ol id="benefit-info-steps" class="text-[10px] text-stone-600 space-y-1 mt-2 list-decimal pl-4"></ol></div>
+        <p class="text-[9px] text-stone-400 mt-3">Condições e dias válidos são exibidos na página de cada restaurante participante.</p>
+        <button id="benefit-info-action" class="w-full mt-4 bg-ifood-red text-white py-3 rounded-xl text-xs font-extrabold">Ver restaurantes participantes</button>
+      </div>
+    </div>
+
+    <!-- API LEGADO, mantido oculto por compatibilidade -->
+    <div id="modal-api" class="hidden absolute inset-0 bg-black/60 z-[90] flex items-center justify-center p-4"><div class="bg-white rounded-3xl p-5 w-full max-w-sm"><div class="flex justify-between"><h3 class="text-sm font-extrabold">Motor IA</h3><button onclick="closeModal('modal-api')"><i data-lucide="x" class="w-4 h-4"></i></button></div><input type="password" id="gemini-api-key-input" class="w-full mt-3 border rounded-xl px-3 py-2 text-xs"><div class="flex gap-2 mt-3"><button onclick="saveGeminiKey()" class="flex-1 bg-ifood-red text-white rounded-xl py-2 text-xs">Salvar</button><button onclick="removeGeminiKey()" class="flex-1 bg-stone-100 rounded-xl py-2 text-xs">Fallback</button></div></div></div>
+
+    <div id="toast" class="hidden left-1/2 -translate-x-1/2 bg-ifood-dark text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap">Mensagem</div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // VISUAL V3: helpers não destrutivos. A lógica principal continua em app.js.
+    const V2_HERO_SLIDES=[
+      {title:'2 por 1',sub:'pra sair com alguém',img:'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=500&q=85'},
+      {title:'Junte selos',sub:'e ganhe recompensas',img:'https://images.unsplash.com/photo-1533089860892-a7c6f0a88666?auto=format&fit=crop&w=500&q=85'},
+      {title:'Entrada grátis',sub:'para começar bem',img:'https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=500&q=85'},
+      {title:'Bebida grátis',sub:'pra brindar no salão',img:'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=500&q=85'}
+    ];
+    let v2HeroIndex=0;
+    function v2RotateHero(){const t=document.getElementById('benefit-hero-title'),s=document.getElementById('benefit-hero-sub'),i=document.getElementById('benefit-hero-image'),c=document.getElementById('benefit-hero-copy');if(!t||!s||!i)return;v2HeroIndex=(v2HeroIndex+1)%V2_HERO_SLIDES.length;const d=V2_HERO_SLIDES[v2HeroIndex];c?.classList.remove('hero-copy');void c?.offsetWidth;c?.classList.add('hero-copy');t.textContent=d.title;s.textContent=d.sub;i.src=d.img;document.querySelectorAll('.hero-dot').forEach((dot,idx)=>{dot.className='hero-dot h-1 rounded-full '+(idx===v2HeroIndex?'w-5 bg-white':'w-1 bg-white/40')})}
+    setInterval(v2RotateHero,3800);
+
+    const V2_BENEFITS={
+      '2por1':{title:'2 por 1',desc:'Peça dois itens elegíveis e pague apenas um, conforme as condições do restaurante participante.',steps:['Escolha um restaurante participante.','Confira itens e dias válidos na página do restaurante.','Ative o benefício.','Apresente no salão.']},
+      'selos':{title:'Junte selos e ganhe recompensas',desc:'Visitas elegíveis acumulam selos e desbloqueiam recompensas definidas pelo restaurante.',steps:['Escolha um restaurante com selos.','Faça uma visita elegível.','Acompanhe o progresso da cartela.','Resgate a recompensa quando completar.']},
+      'bebida':{title:'Bebida grátis',desc:'Restaurantes participantes oferecem uma bebida elegível conforme as condições da oferta.',steps:['Abra um restaurante participante.','Confira as condições da oferta.','Ative o benefício.','Apresente no salão.']},
+      'entrada':{title:'Entrada grátis',desc:'Receba uma cortesia de entrada conforme as regras exibidas pelo restaurante participante.',steps:['Escolha um restaurante participante.','Confira a entrada elegível e os dias válidos.','Ative o benefício.','Apresente no salão.']}
+    };
+    function openBenefitInfo(kind){const d=V2_BENEFITS[kind];if(!d)return;document.getElementById('benefit-info-title').textContent=d.title;document.getElementById('benefit-info-desc').textContent=d.desc;document.getElementById('benefit-info-steps').innerHTML=d.steps.map(x=>`<li>${x}</li>`).join('');document.getElementById('benefit-info-action').onclick=()=>{closeModal('modal-benefit-info');enterComerFora();filterByPromoCategory(kind)};document.getElementById('modal-benefit-info').classList.remove('hidden');lucide.createIcons()}
+
+    const v2GlobalFilters={};
+    function v2ToggleFilter(btn,type,val){if(v2GlobalFilters[type]===val){delete v2GlobalFilters[type];btn.classList.remove('chip-active')}else{v2GlobalFilters[type]=val;document.querySelectorAll(`.v2-filter[data-v2type="${type}"]`).forEach(x=>x.classList.remove('chip-active'));btn.dataset.v2type=type;btn.classList.add('chip-active')}v2ApplyFilters()}
+    function v2ApplyFilters(){let list=[...RESTAURANTS];Object.entries(v2GlobalFilters).forEach(([type,val])=>{if(type==='budget')list=list.filter(r=>Number((r.avgPrice.match(/\d+/)||['999'])[0])<=Number(val));if(type==='occasion')list=list.filter(r=>r.occasions?.includes(val));if(type==='vibe')list=list.filter(r=>r.vibes?.includes(val));if(type==='dietary')list=list.filter(r=>r.dietary?.some(x=>x.toLowerCase().includes(val.toLowerCase())));if(type==='neighborhood')list=list.filter(r=>r.neighborhood===val)});appState.filteredRestaurants=list;document.getElementById('results-title').textContent=`Filtros selecionados (${list.length})`;renderRestaurantList(list)}
+
+    const v2MapFilters={};
+    function v2ToggleMapChip(btn,type,val){if(v2MapFilters[type]===val){delete v2MapFilters[type];btn.classList.remove('chip-active')}else{v2MapFilters[type]=val;btn.classList.add('chip-active')}v2ApplyMapFilters()}
+    function v2ApplyMapFilters(){const q=(document.getElementById('map-global-search')?.value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');let list=[...RESTAURANTS];if(q)list=list.filter(r=>[r.name,r.neighborhood,r.cuisine,...(r.occasions||[]),...(r.vibes||[])].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(q));Object.entries(v2MapFilters).forEach(([type,val])=>{if(type==='budget')list=list.filter(r=>Number((r.avgPrice.match(/\d+/)||['999'])[0])<=Number(val));if(type==='occasion')list=list.filter(r=>r.occasions?.includes(val));if(type==='vibe')list=list.filter(r=>r.vibes?.includes(val));if(type==='dietary')list=list.filter(r=>r.dietary?.some(x=>x.toLowerCase().includes(val.toLowerCase())));if(type==='neighborhood')list=list.filter(r=>r.neighborhood===val)});v2RenderMap(list)}
+    function v2RenderMap(list){const pins=document.getElementById('map-pins-layer'),carousel=document.getElementById('map-bottom-carousel');if(!pins||!carousel)return;pins.innerHTML=list.map((r,idx)=>`<button onclick="v2SelectMapRestaurant('${r.id}')" data-map-pin="${r.id}" style="left:${r.coords.x}%;top:${r.coords.y}%;" class="absolute -translate-x-1/2 -translate-y-1/2 group"><span class="block w-11 h-11 rounded-full border-[3px] ${idx===0?'border-ifood-red':'border-white'} bg-white shadow-xl overflow-hidden"><img src="${r.image}" class="w-full h-full object-cover"></span><span class="block mt-1 bg-white px-2 py-1 rounded-full text-[8px] font-extrabold shadow whitespace-nowrap">${r.benefit.badgeText}</span></button>`).join('');carousel.innerHTML=list.map(r=>`<article data-map-card="${r.id}" onclick="openRestaurantDetail('${r.id}')" class="cursor-pointer shrink-0 w-[320px] bg-white rounded-[24px] shadow-xl overflow-hidden border border-stone-100"><div class="relative h-36"><img src="${r.image}" class="w-full h-full object-cover"><span class="absolute top-2 right-2 bg-emerald-50 text-emerald-700 text-[9px] font-extrabold px-2 py-1 rounded-full">${r.benefit.badgeText}</span></div><div class="p-3"><div class="flex justify-between gap-2"><h4 class="text-sm font-extrabold truncate">${r.name}</h4><span class="text-[10px] font-bold">${r.priceTier}</span></div><p class="text-[10px] text-stone-500 mt-1">${r.distanceKm} km • ${r.cuisine} • ★ ${r.rating}</p></div></article>`).join('');lucide.createIcons()}
+    function v2SelectMapRestaurant(id){const card=document.querySelector(`[data-map-card="${id}"]`);card?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});document.querySelectorAll('[data-map-pin]').forEach(p=>p.querySelector('span').classList.remove('border-ifood-red'));document.querySelector(`[data-map-pin="${id}"]`)?.querySelector('span')?.classList.add('border-ifood-red')}
+    const originalOpenMap=window.openMapModal;window.openMapModal=function(){document.getElementById('modal-map').classList.remove('hidden');v2RenderMap(RESTAURANTS);lucide.createIcons()};
+
+    // Compatibilidade visual da carteira com o renderer existente do app.js.
+    // (carteira reescrita na V5, ver bloco abaixo)
+
+    // Fallback visual para versões do app.js que ainda não têm o botão Top 5.
+    if(typeof window.toggleDemandOccasions!=='function'){window.toggleDemandOccasions=function(){const rows=[...document.querySelectorAll('#demand-bars>div')];const btn=document.getElementById('demand-see-more');const expanded=btn?.dataset.expanded==='1';rows.forEach((r,i)=>r.classList.toggle('hidden',!expanded&&i>=5));if(btn){btn.dataset.expanded=expanded?'0':'1';btn.textContent=expanded?'Ver mais': 'Ver menos'}}}
+
+    // V5: carteira com tickets (verde = reserva, vermelho = benefício)
+    const v5OriginalWallet=window.openMyWalletModal;
+    window.openMyWalletModal=function(){
+      if(typeof v5OriginalWallet==='function')v5OriginalWallet();
+      const list=(typeof appState!=='undefined'&&appState.wallet)?appState.wallet:[];
+      const count=list.filter(x=>String(x.type).toLowerCase().includes('reserva')).length;
+      const c=document.getElementById('profile-reservation-count');if(c)c.textContent=count;
+      if(list.length){document.querySelectorAll('#wallet-items-list>div').forEach((el,i)=>{const it=list[i];const isRes=it&&String(it.type).toLowerCase().includes('reserva');el.classList.add('wallet-ticket',isRes?'is-reserve':'is-benefit')})}
+      if(window.lucide)lucide.createIcons();
+    };
+
+    // V5: carrossel de restaurantes da Home (usa as imagens do data.js)
+    function v5RenderHomeCarousel(){
+      const el=document.getElementById('home-restaurant-carousel');
+      if(!el||typeof RESTAURANTS==='undefined')return;
+      el.innerHTML=RESTAURANTS.map(r=>`<article onclick="openRestaurantDetail('${r.id}')" class="cursor-pointer shrink-0 w-[236px] rounded-[22px] overflow-hidden bg-white border border-stone-200/80 shadow-soft tap"><div class="relative h-[132px]"><img src="${r.image}" alt="${r.name}" loading="lazy" class="w-full h-full object-cover"><div class="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent"></div><span class="absolute top-2.5 left-2.5 bg-white/95 text-emerald-700 text-[9px] font-extrabold px-2 py-1 rounded-full">${r.benefit.badgeText}</span></div><div class="p-3"><h4 class="text-xs font-extrabold truncate">${r.name}</h4><p class="text-[10px] text-stone-500 mt-0.5 truncate">${r.cuisine} • ${r.neighborhood}</p><div class="flex items-center justify-between mt-2"><span class="text-[10px] font-extrabold text-amber-600">★ ${r.rating}</span><span class="text-[10px] font-bold text-stone-600">${r.avgPrice}</span></div></div></article>`).join('');
+    }
+
+    // V5: reserva com calendário branco, dia em vermelho, horários de 30 em 30 min e 1 a 100 pessoas
+    let v4CalCursor=new Date(),v4SelectedDate=null,v4SelectedTime='20:30';
+    const v4Months=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+    function v4Today(){const d=new Date();d.setHours(0,0,0,0);return d}
+    function v4InitGuests(){v6SetGuests(2)}
+    // V6: numero de pessoas com setas (cima/baixo) ou duplo toque no numero para digitar. Faixa: 1 a 100.
+    let v6LastClick=0,v6HoldTimer=null,v6HoldInt=null;
+    function v6El(){return document.getElementById('reserve-guests')}
+    function v6Clamp(n){n=parseInt(n,10);if(isNaN(n))n=1;return Math.min(100,Math.max(1,n))}
+    function v6SetGuests(n){
+      const el=v6El();if(!el)return;
+      const v=v6Clamp(n);el.value=String(v);
+      const lbl=document.getElementById('reserve-guests-label');if(lbl)lbl.textContent=v===1?'pessoa':'pessoas';
+      const up=document.getElementById('guests-up'),down=document.getElementById('guests-down');
+      if(up)up.disabled=v>=100;if(down)down.disabled=v<=1;
+    }
+    function v6StepGuests(d){const el=v6El();if(!el)return;v6SetGuests(v6Clamp(el.value)+d)}
+    function v6HoldStart(d){v6HoldStop();v6CommitGuests();v6StepGuests(d);v6HoldTimer=setTimeout(()=>{v6HoldInt=setInterval(()=>v6StepGuests(d),70)},420)}
+    function v6HoldStop(){clearTimeout(v6HoldTimer);clearInterval(v6HoldInt);v6HoldTimer=null;v6HoldInt=null}
+    function v6GuestsClick(){
+      const el=v6El();if(!el||!el.readOnly)return;
+      const now=Date.now();
+      if(now-v6LastClick<400){el.readOnly=false;el.focus();el.select();v6LastClick=0}else{v6LastClick=now}
+    }
+    function v6FilterGuests(){const el=v6El();if(!el||el.readOnly)return;el.value=el.value.replace(/\D/g,'').slice(0,3)}
+    function v6CommitGuests(){const el=v6El();if(!el)return;v6SetGuests(el.value);el.readOnly=true}
+    function v6GuestsKey(e){
+      const el=v6El();
+      if(e.key==='Enter'){e.preventDefault();v6CommitGuests();el.blur();return}
+      if(e.key==='Escape'){v6CommitGuests();el.blur();return}
+      if(e.key==='ArrowUp'){e.preventDefault();v6CommitGuests();v6StepGuests(1);return}
+      if(e.key==='ArrowDown'){e.preventDefault();v6CommitGuests();v6StepGuests(-1);return}
+      if(el.readOnly&&/^[0-9]$/.test(e.key)){return}
+      if(!el.readOnly&&e.key.length===1&&!/[0-9]/.test(e.key)&&!e.ctrlKey&&!e.metaKey){e.preventDefault()}
+    }
+    window.addEventListener('pointerup',v6HoldStop);
+    function v4Times(){const out=[];for(let h=11;h<=23;h++){for(const m of [0,30]){if(h===23&&m===30)continue;out.push(`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`)}}return out}
+    function v4TimePassed(t){if(!v4SelectedDate)return false;const now=new Date();if(v4SelectedDate.toDateString()!==now.toDateString())return false;const [h,m]=t.split(':').map(Number);return h*60+m<=now.getHours()*60+now.getMinutes()}
+    function v4OpenReservationPicker(){const picker=document.getElementById('reservation-picker');if(!v4SelectedDate){const d=v4Today();d.setDate(d.getDate()+1);v4SelectedDate=d}v4CalCursor=new Date(v4SelectedDate.getFullYear(),v4SelectedDate.getMonth(),1);v4RenderCalendar();picker?.classList.remove('hidden');if(window.lucide)lucide.createIcons()}
+    function v4CloseReservationPicker(){document.getElementById('reservation-picker')?.classList.add('hidden')}
+    function v4MoveMonth(delta){v4CalCursor=new Date(v4CalCursor.getFullYear(),v4CalCursor.getMonth()+delta,1);v4RenderCalendar()}
+    function v4PickDay(y,m,d){v4SelectedDate=new Date(y,m,d);v4RenderCalendar()}
+    function v4PickTime(t){if(v4TimePassed(t))return;v4SelectedTime=t;document.querySelectorAll('.v4-time-btn').forEach(b=>b.classList.toggle('is-selected',b.dataset.time===t))}
+    function v4RenderCalendar(){
+      const title=document.getElementById('v4-cal-title'),days=document.getElementById('v4-cal-days'),times=document.getElementById('v4-time-grid');
+      if(!title||!days||!times)return;
+      const today=v4Today(),y=v4CalCursor.getFullYear(),m=v4CalCursor.getMonth();
+      title.textContent=`${v4Months[m]} ${y}`;
+      const first=new Date(y,m,1).getDay(),last=new Date(y,m+1,0).getDate(),prevLast=new Date(y,m,0).getDate();
+      let html='';
+      for(let i=first-1;i>=0;i--)html+=`<button type="button" class="v4-cal-day is-muted" disabled>${prevLast-i}</button>`;
+      for(let d=1;d<=last;d++){
+        const date=new Date(y,m,d),past=date<today;
+        const sel=v4SelectedDate&&v4SelectedDate.getFullYear()===y&&v4SelectedDate.getMonth()===m&&v4SelectedDate.getDate()===d;
+        html+=past?`<button type="button" class="v4-cal-day is-muted" disabled>${d}</button>`:`<button type="button" onclick="v4PickDay(${y},${m},${d})" class="v4-cal-day ${sel?'is-selected':'hover:bg-red-50'}">${d}</button>`;
+      }
+      days.innerHTML=html;
+      const all=v4Times();
+      if(v4TimePassed(v4SelectedTime)){const next=all.find(t=>!v4TimePassed(t));if(next)v4SelectedTime=next}
+      times.innerHTML=all.map(t=>`<button type="button" data-time="${t}" ${v4TimePassed(t)?'disabled':''} onclick="v4PickTime('${t}')" class="v4-time-btn ${t===v4SelectedTime?'is-selected':''}">${t}</button>`).join('');
+    }
+    function v4ConfirmReservationPicker(){
+      if(!v4SelectedDate)return;
+      let fmt=new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'}).format(v4SelectedDate).replace('.','');
+      fmt=fmt.charAt(0).toUpperCase()+fmt.slice(1);
+      const text=`${fmt} às ${v4SelectedTime}`;
+      document.getElementById('reserve-datetime').value=text;
+      document.getElementById('reserve-datetime-display').textContent=text;
+      v4CloseReservationPicker();
+    }
+    const v4OriginalReserve=window.openReserveModal;
+    window.openReserveModal=function(id){
+      if(typeof v4OriginalReserve==='function')v4OriginalReserve(id);
+      v4InitGuests();
+      document.getElementById('reserve-datetime').value='';
+      document.getElementById('reserve-datetime-display').textContent='Selecione data e horário';
+      v4SelectedDate=null;v4SelectedTime='20:30';v4CloseReservationPicker();
+      const sheet=document.getElementById('reserve-sheet');if(sheet)sheet.scrollTop=0;
+    };
+    document.getElementById('reserve-form')?.addEventListener('submit',e=>{v6CommitGuests();
+      if(!document.getElementById('reserve-datetime').value){e.preventDefault();e.stopImmediatePropagation();if(typeof showToast==='function')showToast('Escolha a data e o horário');v4OpenReservationPicker();}
+    },true);
+
+    v5RenderHomeCarousel();
+    document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.v2-filter').forEach(b=>b.dataset.v2type=(b.getAttribute('onclick').match(/'([^']+)'/)||[])[1]||'');v5RenderHomeCarousel();v6SetGuests(2);if(window.lucide)lucide.createIcons()});
+  </script>
+</body>
+</html>

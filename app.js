@@ -326,6 +326,7 @@ function renderRestaurantList(list, intent = null) {
 async function handleSearch() {
   const input = document.getElementById("search-input");
   const query = input.value.trim();
+
   if (!query) {
     resetSearch();
     return;
@@ -335,30 +336,118 @@ async function handleSearch() {
   setThinkingState(true);
 
   const t0 = performance.now();
-  const apiKey = localStorage.getItem("ifood_gemini_api_key");
-  let parsedIntent = null;
-  let usedFallback = false;
 
-  if (apiKey) {
-    try {
-      parsedIntent = await callGeminiIntentExtractor(query, apiKey);
-    } catch (err) {
-      console.warn("Gemini API falhou, ativando Smart Fallback:", err);
-      await new Promise(r => setTimeout(r, 450));
-      parsedIntent = extractIntentDeterministically(query);
-      usedFallback = true;
+  try {
+    const response = await fetch(
+      "https://mduardar.app.n8n.cloud/webhook/concierge-busca",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          query: query
+        })
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Erro HTTP ${response.status}`);
     }
-  } else {
-    await new Promise(r => setTimeout(r, 650));
-    parsedIntent = extractIntentDeterministically(query);
-    usedFallback = true;
+
+    const data = await response.json();
+
+    if (!data.success) {
+      throw new Error("O n8n não retornou success: true");
+    }
+
+    const intent = data.intent || {};
+
+    const recommendations = Array.isArray(data.recommendations)
+      ? data.recommendations
+      : [];
+
+    const rankedRestaurants = recommendations
+      .map(rec => {
+        const original = RESTAURANTS.find(r => r.id === rec.id);
+
+        if (!original) return null;
+
+        return {
+          ...original,
+          _score: rec.score || 0,
+          matchReason:
+            Array.isArray(rec.matchReasons) && rec.matchReasons.length
+              ? `Match: ${rec.matchReasons.join(" • ")}`
+              : "Recomendado pela IA para esta ocasião"
+        };
+      })
+      .filter(Boolean);
+
+    appState.filteredRestaurants = rankedRestaurants;
+
+    const box = document.getElementById("ai-interpretation-box");
+    const textEl = document.getElementById("ai-interpretation-text");
+
+    if (box && textEl) {
+      box.classList.remove("hidden");
+      textEl.textContent =
+        intent.summary ||
+        "Encontramos opções compatíveis com sua busca.";
+    }
+
+    const resultsTitle = document.getElementById("results-title");
+
+    if (resultsTitle) {
+      resultsTitle.textContent =
+        `Sugestões para você (${rankedRestaurants.length})`;
+    }
+
+    const latency = Math.max(
+      0,
+      Math.round(performance.now() - t0)
+    );
+
+    recordSearchMetric(
+      intent.occasion || null,
+      latency,
+      false
+    );
+
+    renderRestaurantList(rankedRestaurants, intent);
+
+  } catch (error) {
+    console.error(
+      "Erro ao consultar o concierge n8n:",
+      error
+    );
+
+    const fallbackIntent =
+      extractIntentDeterministically(query);
+
+    const latency = Math.max(
+      0,
+      Math.round(performance.now() - t0)
+    );
+
+    recordSearchMetric(
+      fallbackIntent.occasion,
+      latency,
+      true
+    );
+
+    applyIntentToRestaurants(
+      fallbackIntent,
+      query
+    );
+
+    showToast(
+      "IA indisponível no momento. Usando busca local."
+    );
+
+  } finally {
+    setThinkingState(false);
   }
-
-  const latency = Math.max(180, Math.round(performance.now() - t0));
-  recordSearchMetric(parsedIntent.occasion, latency, usedFallback);
-
-  setThinkingState(false);
-  applyIntentToRestaurants(parsedIntent, query);
 }
 
 async function callGeminiIntentExtractor(query, apiKey) {
@@ -878,15 +967,148 @@ function openMyWalletModal() {
 }
 
 // ==========================================
+// SUPABASE - VOTAÇÃO COMPARTILHÁVEL
+// ==========================================
+
+const SUPABASE_URL = "https://veuytcyeulklcajdoxap.supabase.co";
+
+const SUPABASE_PUBLISHABLE_KEY =
+  "sb_publishable_z3TpEuc_EiyNGbwS_AEAxg_Idk4pdP8";
+
+async function testSupabaseConnection() {
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/polls?select=id,title&limit=1`, {
+      method: "GET",
+      headers: {
+        "apikey": SUPABASE_PUBLISHABLE_KEY,
+        "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      }
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`Supabase ${response.status}: ${errorText}`);
+    }
+
+    const data = await response.json();
+
+    console.log("✅ Supabase conectado:", data);
+    return true;
+
+  } catch (error) {
+    console.error("❌ Erro Supabase:", error);
+    return false;
+  }
+}
+
+// ==========================================
 // DECISÃO EM GRUPO (VOTAÇÃO + RESTRIÇÕES + URL)
 // ==========================================
 function startGroupVoteFromTop3() {
-  const top3 = appState.filteredRestaurants.slice(0, 3).map(r => r.id);
-  if (top3.length) {
-    appState.voteSession.candidates = top3;
-    saveVoteToStorage();
+  createOrOpenGroupVote();
+}
+
+async function createOrOpenGroupVote() {
+  if (appState.voteSession.pollId) {
+    console.log(
+      "📊 Abrindo votação existente:",
+      appState.voteSession.pollId
+    );
+
+    await syncVotesFromSupabase();
+    await openVoteModal();
+    return;
   }
-  openVoteModal();
+
+  const top3 = appState.filteredRestaurants
+    .slice(0, 3)
+    .map(r => r.id);
+
+  if (!top3.length) {
+    showToast("Nenhum restaurante disponível para criar a votação.");
+    return;
+  }
+
+  appState.voteSession.candidates = top3;
+  appState.voteSession.votes = [];
+  saveVoteToStorage();
+
+  try {
+    const pollResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/polls`,
+      {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "return=representation"
+        },
+        body: JSON.stringify({
+          title: "Escolha onde vamos comer",
+          status: "open"
+        })
+      }
+    );
+
+    if (!pollResponse.ok) {
+      const errorText = await pollResponse.text();
+      throw new Error(
+        `Erro ao criar votação: ${pollResponse.status} ${errorText}`
+      );
+    }
+
+    const pollData = await pollResponse.json();
+    const poll = pollData[0];
+
+    if (!poll?.id) {
+      throw new Error("O Supabase não retornou o ID da votação.");
+    }
+
+    const options = top3.map(restaurantId => ({
+      poll_id: poll.id,
+      restaurant_id: restaurantId
+    }));
+
+    const optionsResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/poll_options`,
+      {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "return=minimal"
+        },
+        body: JSON.stringify(options)
+      }
+    );
+
+    if (!optionsResponse.ok) {
+      const errorText = await optionsResponse.text();
+      throw new Error(
+        `Erro ao criar opções: ${optionsResponse.status} ${errorText}`
+      );
+    }
+
+    appState.voteSession.pollId = poll.id;
+    saveVoteToStorage();
+
+    console.log("✅ Votação criada no Supabase:", poll.id);
+
+    showToast("Votação criada! Agora você pode compartilhar.");
+
+    await openVoteModal();
+
+  } catch (error) {
+    console.error(
+      "❌ Erro ao criar votação compartilhável:",
+      error
+    );
+
+    showToast("Não foi possível criar a votação online.");
+    await openVoteModal();
+  }
 }
 
 function addRestaurantToVote(id) {
@@ -909,10 +1131,134 @@ function removeRestaurantFromVote(id) {
   showToast("Restaurante removido da votação");
 }
 
-function openVoteModal() {
+async function refreshVoteResults() {
+  try {
+    await syncVotesFromSupabase();
+
+    renderVoteOptions();
+    updateBadges();
+
+    console.log(
+      "🔄 Resultados da votação atualizados:",
+      appState.voteSession.pollId
+    );
+
+    showToast("Resultados atualizados!");
+
+  } catch (error) {
+    console.error(
+      "❌ Erro ao atualizar resultados:",
+      error
+    );
+
+    showToast("Não foi possível atualizar os resultados.");
+  }
+}
+
+async function openVoteModal() {
+  await syncVotesFromSupabase();
   renderVoteOptions();
   document.getElementById("modal-vote").classList.remove("hidden");
   lucide.createIcons();
+}
+
+async function syncVotesFromSupabase() {
+
+  const pollId = appState.voteSession.pollId;
+
+  if (!pollId) {
+    return;
+  }
+
+  try {
+
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/votes?poll_id=eq.${encodeURIComponent(pollId)}&select=option_id,voter_name,restriction`,
+      {
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+
+      throw new Error(
+        `Erro ao carregar votos: ${response.status} ${errorText}`
+      );
+    }
+
+    const votes = await response.json();
+
+    // Precisamos descobrir a qual restaurante
+    // pertence cada option_id.
+    const optionsResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/poll_options?poll_id=eq.${encodeURIComponent(pollId)}&select=id,restaurant_id`,
+      {
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!optionsResponse.ok) {
+      const errorText = await optionsResponse.text();
+
+      throw new Error(
+        `Erro ao carregar opções: ${optionsResponse.status} ${errorText}`
+      );
+    }
+
+    const options = await optionsResponse.json();
+
+    const optionRestaurantMap = {};
+
+    options.forEach(option => {
+      optionRestaurantMap[option.id] =
+        option.restaurant_id;
+    });
+
+    // Converte os votos do Supabase para a estrutura
+    // que a interface atual já utiliza.
+    appState.voteSession.votes = votes
+      .map((vote, index) => {
+
+        const restaurantId =
+          optionRestaurantMap[vote.option_id];
+
+        if (!restaurantId) {
+          return null;
+        }
+
+        return {
+  voter: vote.voter_name || `Participante ${index + 1}`,
+  restriction: vote.restriction || "Sem restrições",
+  restaurantId: restaurantId
+};
+
+      })
+      .filter(Boolean);
+
+    saveVoteToStorage();
+
+    console.log(
+      `🔄 ${votes.length} voto(s) sincronizado(s) do Supabase`
+    );
+
+    return votes;
+
+  } catch (error) {
+
+    console.error(
+      "❌ Erro ao sincronizar votos:",
+      error
+    );
+
+    return [];
+  }
 }
 
 function renderVoteOptions() {
@@ -993,49 +1339,324 @@ function renderVoteOptions() {
   lucide.createIcons();
 }
 
-function castGroupVote(restaurantId) {
+async function castGroupVote(restaurantId) {
+
+  const pollId = appState.voteSession.pollId;
+
+  if (!pollId) {
+    showToast("Esta votação ainda não está conectada.");
+    return;
+  }
+
   const voterInput = document.getElementById("voter-name");
   const restSelect = document.getElementById("voter-restriction");
-  const voter = (voterInput?.value.trim()) || "Convidado";
-  const restriction = restSelect?.value || "Sem restrições";
 
-  appState.voteSession.votes = appState.voteSession.votes.filter(v => v.voter.toLowerCase() !== voter.toLowerCase());
-  appState.voteSession.votes.push({ voter, restriction, restaurantId });
+  const voter =
+    voterInput?.value.trim() || "Convidado";
 
-  saveVoteToStorage();
-  updateBadges();
-  renderVoteOptions();
-  showToast(`Voto de ${voter} registrado!`);
+  const restriction =
+    restSelect?.value || "Sem restrições";
+
+  try {
+
+    // 1. Descobre o option_id correspondente ao restaurante
+    const optionResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/poll_options?poll_id=eq.${encodeURIComponent(pollId)}&restaurant_id=eq.${encodeURIComponent(restaurantId)}&select=id`,
+      {
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+        }
+      }
+    );
+
+    if (!optionResponse.ok) {
+      const errorText = await optionResponse.text();
+      throw new Error(
+        `Erro ao localizar opção: ${optionResponse.status} ${errorText}`
+      );
+    }
+
+    const options = await optionResponse.json();
+
+    if (!options.length) {
+      throw new Error(
+        "Restaurante não encontrado nesta votação."
+      );
+    }
+
+    const optionId = options[0].id;
+
+    // 2. Gera/recupera identificador deste navegador
+    let voterToken =
+      localStorage.getItem(`ifood_cf_voter_${pollId}`);
+
+    if (!voterToken) {
+      voterToken =
+        window.crypto?.randomUUID?.() ||
+        `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+      localStorage.setItem(
+        `ifood_cf_voter_${pollId}`,
+        voterToken
+      );
+    }
+
+    // 3. Registra o voto no Supabase
+    const voteResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/votes`,
+      {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_PUBLISHABLE_KEY,
+          "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+          "Content-Type": "application/json",
+          "Prefer": "return=representation"
+        },
+        body: JSON.stringify({
+  poll_id: pollId,
+  option_id: optionId,
+  voter_token: voterToken,
+  voter_name: voter,
+  restriction: restriction
+})
+
+      }
+    );
+
+    if (!voteResponse.ok) {
+
+      const errorText = await voteResponse.text();
+
+      // Código PostgreSQL 23505 = violação de unique constraint.
+      // Nossa tabela permite 1 voto por voter_token em cada poll.
+      if (
+        voteResponse.status === 409 ||
+        errorText.includes("23505")
+      ) {
+        showToast(
+          "Você já votou nesta votação."
+        );
+        return;
+      }
+
+      throw new Error(
+        `Erro ao registrar voto: ${voteResponse.status} ${errorText}`
+      );
+    }
+
+    // 4. Mantém compatibilidade com a interface atual
+    appState.voteSession.votes =
+      appState.voteSession.votes || [];
+
+    appState.voteSession.votes =
+      appState.voteSession.votes.filter(
+        v =>
+          v.voter.toLowerCase() !==
+          voter.toLowerCase()
+      );
+
+    appState.voteSession.votes.push({
+      voter,
+      restriction,
+      restaurantId
+    });
+
+    saveVoteToStorage();
+
+    // 5. Atualiza a interface
+    updateBadges();
+    renderVoteOptions();
+
+    console.log(
+      "✅ Voto registrado no Supabase:",
+      {
+        pollId,
+        restaurantId,
+        voter
+      }
+    );
+
+    showToast(`Voto de ${voter} registrado!`);
+
+  } catch (error) {
+
+    console.error(
+      "❌ Erro ao registrar voto:",
+      error
+    );
+
+    showToast(
+      "Não foi possível registrar o voto."
+    );
+  }
 }
 
-function copyShareVoteLink() {
-  const payload = btoa(encodeURIComponent(JSON.stringify(appState.voteSession)));
-  const url = `${window.location.origin}${window.location.pathname}?vote=${payload}`;
-  navigator.clipboard?.writeText(url);
-  const lbl = document.getElementById("copy-link-label");
-  if (lbl) lbl.textContent = "Link copiado! Envie no WhatsApp";
-  showToast("Link da votação copiado!");
+async function copyShareVoteLink() {
+
+  const pollId = appState.voteSession.pollId;
+
+  if (!pollId) {
+    showToast("Crie a votação antes de compartilhar.");
+    return;
+  }
+
+  const url =
+    `${window.location.origin}${window.location.pathname}?poll=${encodeURIComponent(pollId)}`;
+
+  try {
+
+    await navigator.clipboard.writeText(url);
+
+    const lbl = document.getElementById("copy-link-label");
+
+    if (lbl) {
+      lbl.textContent = "Link copiado! Envie no WhatsApp";
+    }
+      
+
+    console.log("🔗 Link da votação:", url);
+
+    showToast("Link da votação copiado!");
+
+  } catch (error) {
+
+    console.error("Erro ao copiar link:", error);
+
+    // Fallback caso o navegador bloqueie clipboard
+    window.prompt(
+      "Copie o link da votação:",
+      url
+    );
+  }
 }
 
 function saveVoteToStorage() {
   localStorage.setItem("ifood_cf_vote", JSON.stringify(appState.voteSession));
 }
 
-function loadVoteFromUrlOrStorage() {
+async function loadVoteFromUrlOrStorage() {
+
   const params = new URLSearchParams(window.location.search);
-  const encoded = params.get("vote");
-  if (encoded) {
+
+  const pollId = params.get("poll");
+
+  // ==========================================
+  // VOTAÇÃO COMPARTILHADA VIA SUPABASE
+  // ==========================================
+
+  if (pollId) {
+
     try {
-      appState.voteSession = JSON.parse(decodeURIComponent(atob(encoded)));
+
+      // 1. Busca a votação
+      const pollResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/polls?id=eq.${encodeURIComponent(pollId)}&select=*`,
+        {
+          headers: {
+            "apikey": SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        }
+      );
+
+      if (!pollResponse.ok) {
+        const errorText = await pollResponse.text();
+        throw new Error(
+          `Erro ao carregar votação: ${pollResponse.status} ${errorText}`
+        );
+      }
+
+      const polls = await pollResponse.json();
+
+      if (!polls.length) {
+        throw new Error("Votação não encontrada.");
+      }
+
+      const poll = polls[0];
+
+      // 2. Busca os restaurantes participantes
+      const optionsResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/poll_options?poll_id=eq.${encodeURIComponent(pollId)}&select=*`,
+        {
+          headers: {
+            "apikey": SUPABASE_PUBLISHABLE_KEY,
+            "Authorization": `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+          }
+        }
+      );
+
+      if (!optionsResponse.ok) {
+        const errorText = await optionsResponse.text();
+        throw new Error(
+          `Erro ao carregar opções: ${optionsResponse.status} ${errorText}`
+        );
+      }
+
+      const options = await optionsResponse.json();
+
+      // 3. Converte dados online para o formato
+      // que sua interface atual já utiliza
+      appState.voteSession = {
+        ...appState.voteSession,
+        pollId: poll.id,
+        candidates: options.map(
+          option => option.restaurant_id
+        )
+      };
+
       saveVoteToStorage();
+
+      console.log(
+        "✅ Votação compartilhada carregada:",
+        {
+          poll,
+          options
+        }
+      );
+
+      // Mantém o comportamento visual existente
       enterComerFora();
-      setTimeout(() => openVoteModal(), 250);
+
+      setTimeout(() => {
+        openVoteModal();
+      }, 250);
+
       return;
-    } catch (e) {}
+
+    } catch (error) {
+
+      console.error(
+        "❌ Erro ao carregar votação compartilhada:",
+        error
+      );
+
+      showToast(
+        "Não foi possível carregar esta votação."
+      );
+
+      return;
+    }
   }
-  const saved = localStorage.getItem("ifood_cf_vote");
-  if (saved) {
-    try { appState.voteSession = JSON.parse(saved); } catch (e) {}
+
+  // ==========================================
+  // FALLBACK LOCAL
+  // ==========================================
+
+  try {
+
+    const saved = localStorage.getItem("ifood_cf_vote");
+
+    if (saved) {
+      appState.voteSession = JSON.parse(saved);
+    }
+
+  } catch (error) {
+
+    console.warn(
+      "Não foi possível restaurar a votação local:",
+      error
+    );
   }
 }
 
@@ -1073,6 +1694,14 @@ function changePartnerRestaurant() {
   }
 }
 
+function toggleDemandOccasions() {
+
+  appState.showAllOccasions =
+    !appState.showAllOccasions;
+
+  renderPartnerDashboard();
+}
+
 function renderPartnerDashboard() {
   const m = appState.metrics;
   const profile = PARTNER_RESTAURANT_PROFILES[appState.partnerSelectedId] || PARTNER_RESTAURANT_PROFILES["osteria-nonna"];
@@ -1093,16 +1722,30 @@ function renderPartnerDashboard() {
   const actionsNum = Number(m.actions) || 12;
   const latencyNum = Number(m.lastLatency) || 640;
 
-  document.getElementById("kpi-searches").textContent = `${searchesNum} buscas`;
-  const conv = ((actionsNum / Math.max(1, searchesNum)) * 100).toFixed(1);
-  document.getElementById("kpi-conversion").textContent = `${conv}% Busca → Ação`;
-  document.getElementById("kpi-latency").textContent = `${latencyNum}ms`;
+  const searchesEl = document.getElementById("kpi-searches");
+if (searchesEl) {
+  searchesEl.textContent = `${searchesNum} buscas`;
+}
 
-  const hasKey = Boolean(localStorage.getItem("ifood_gemini_api_key"));
+const conv = ((actionsNum / Math.max(1, searchesNum)) * 100).toFixed(1);
+
+const conversionEl = document.getElementById("kpi-conversion");
+if (conversionEl) {
+  conversionEl.textContent = `${conv}% Busca → Ação`;
+}
+
+const latencyEl = document.getElementById("kpi-latency");
+if (latencyEl) {
+  latencyEl.textContent = `${latencyNum}ms`;
+}
   const statusEl = document.getElementById("kpi-fallback-status");
-  if (statusEl) {
-    statusEl.textContent = hasKey ? "Gemini 2.5 Ativo" : "Fallback Local";
-  }
+
+if (statusEl) {
+  statusEl.textContent =
+    m.usingFallback
+      ? "Fallback Local"
+      : "Gemini via n8n";
+}
 
   document.getElementById("hourly-bars").innerHTML = profile.hourly.map(h => `
     <div class="space-y-1">
@@ -1116,23 +1759,61 @@ function renderPartnerDashboard() {
     </div>
   `).join("");
 
-  const maxVal = Math.max(...Object.values(m.occasionCounts), 1);
-  document.getElementById("demand-bars").innerHTML = Object.entries(m.occasionCounts)
-    .sort((a, b) => b[1] - a[1])
+ const demandEntries = Object.entries(m.occasionCounts)
+  .sort((a, b) => b[1] - a[1]);
+
+const maxVal = Math.max(
+  ...demandEntries.map(([, count]) => count),
+  1
+);
+
+const visibleDemandEntries = appState.showAllOccasions
+  ? demandEntries
+  : demandEntries.slice(0, 5);
+
+document.getElementById("demand-bars").innerHTML =
+  visibleDemandEntries
     .map(([occ, count]) => {
+
       const pct = Math.round((count / maxVal) * 100);
+
       return `
         <div class="space-y-1">
           <div class="flex justify-between text-[11px] font-bold">
             <span>${occ}</span>
             <span class="text-stone-500">${count} buscas</span>
           </div>
+
           <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
-            <div class="h-full bg-ifood-red rounded-full" style="width: ${pct}%"></div>
+            <div
+              class="h-full bg-ifood-red rounded-full"
+              style="width: ${pct}%"
+            ></div>
           </div>
         </div>
       `;
-    }).join("");
+    })
+    .join("");
+
+const demandMoreBtn =
+  document.getElementById("demand-see-more");
+
+if (demandMoreBtn) {
+
+  if (demandEntries.length > 5) {
+
+    demandMoreBtn.classList.remove("hidden");
+
+    demandMoreBtn.textContent =
+      appState.showAllOccasions
+        ? "Ver menos"
+        : `Ver mais (${demandEntries.length - 5})`;
+
+  } else {
+
+    demandMoreBtn.classList.add("hidden");
+  }
+}
 
   document.getElementById("partner-activity-list").innerHTML = m.activities.map(act => `
     <div class="flex items-center justify-between p-2.5 rounded-xl bg-stone-50 border border-stone-200/70 text-xs">
